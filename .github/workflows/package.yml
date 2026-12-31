@@ -208,14 +208,18 @@ jobs:
           rm -rf "$LLVM_UNPACK"
           mkdir -p "$LLVM_UNPACK"
           tar -xJf "$LLVM_TAR" -C "$LLVM_UNPACK"
-          LLVM_DIR="$(dirname "$(dirname "$(find "$LLVM_UNPACK" -type f -path '*/bin/clang' | head -n 1)")")"
+          echo "LLVM archive extracted"
+          LLVM_DIR="$LLVM_UNPACK/LLVM-19.1.7-macOS-X64"
+          ls -l "$LLVM_DIR/bin/clang" "$LLVM_DIR/bin/lld-link" 2>&1 || true
           test -x "$LLVM_DIR/bin/clang"
           for name in ld.lld ld64.lld lld-link; do
             if [ ! -e "$LLVM_DIR/bin/$name" ] && [ -x "$LLVM_DIR/bin/lld" ]; then
               ln -s lld "$LLVM_DIR/bin/$name"
             fi
           done
-          test -x "$LLVM_DIR/bin/lld-link"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump lld-link; do
+            test -x "$LLVM_DIR/bin/$name" || { echo "prebuilt LLVM is missing $name"; ls -la "$LLVM_DIR/bin" | head -n 60; exit 1; }
+          done
           rm -f "$LLVM_TAR"
           sudo mkdir -p "$(dirname "$LLVM_PREFIX")"
           sudo rm -rf "$LLVM_PREFIX" "$LLD_PREFIX"
