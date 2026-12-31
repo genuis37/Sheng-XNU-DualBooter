@@ -193,7 +193,7 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          brew install dtc cmake mtools ninja bison pkgconf blacktop/tap/ipsw unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           # macos-26-intel has no Homebrew bottle for llvm/lld and building LLVM from
@@ -242,6 +242,13 @@ jobs:
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+
+          # Homebrew's rustup formula depends on rust -> llvm@23, which would rebuild
+          # LLVM from source. Install rustup from the official prebuilt bootstrap instead.
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o "$RUNNER_TEMP/rustup-init.sh"
+          sh "$RUNNER_TEMP/rustup-init.sh" -y --profile minimal --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup --version
 
           RUST_CHANNEL="stable"
           if [ -f "NativeMetal/rust-toolchain.toml" ]; then
