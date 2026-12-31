@@ -193,9 +193,36 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          brew install dtc cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
+          # macos-26-intel has no Homebrew bottle for llvm/lld and building LLVM from
+          # source does not fit the job budget. Use the official LLVM 19.1.7 macOS
+          # x86_64 binary release, exposed at Homebrew's expected prefixes.
+          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz"
+          LLVM_SHA256="49405e75fbe7ad6f8139a33f59ec8c5112b75b3027405c7b92d19f4c6f02c78a"
+          LLVM_TAR="$RUNNER_TEMP/LLVM-19.1.7-macOS-X64.tar.xz"
+          LLVM_UNPACK="$RUNNER_TEMP/llvm19-unpack"
+          curl -fL --retry 5 --retry-delay 2 -o "$LLVM_TAR" "$LLVM_URL"
+          echo "$LLVM_SHA256  $LLVM_TAR" | shasum -a 256 -c -
+          rm -rf "$LLVM_UNPACK"
+          mkdir -p "$LLVM_UNPACK"
+          tar -xJf "$LLVM_TAR" -C "$LLVM_UNPACK"
+          LLVM_DIR="$(dirname "$(dirname "$(find "$LLVM_UNPACK" -type f -path '*/bin/clang' | head -n 1)")")"
+          test -x "$LLVM_DIR/bin/clang"
+          for name in ld.lld ld64.lld lld-link; do
+            if [ ! -e "$LLVM_DIR/bin/$name" ] && [ -x "$LLVM_DIR/bin/lld" ]; then
+              ln -s lld "$LLVM_DIR/bin/$name"
+            fi
+          done
+          test -x "$LLVM_DIR/bin/lld-link"
+          rm -f "$LLVM_TAR"
+          sudo mkdir -p "$(dirname "$LLVM_PREFIX")"
+          sudo rm -rf "$LLVM_PREFIX" "$LLD_PREFIX"
+          sudo ln -s "$LLVM_DIR" "$LLVM_PREFIX"
+          sudo ln -s "$LLVM_DIR" "$LLD_PREFIX"
+          "$LLVM_DIR/bin/clang" --version
+          "$LLVM_DIR/bin/lld-link" --version || true
           BISON_PREFIX=$(brew --prefix bison)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
@@ -207,7 +234,11 @@ jobs:
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
             ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
           done
-          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          if [ -x "$LLD_PREFIX/bin/lld-link" ]; then
+            ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          else
+            ln -sf "$LLD_PREFIX/bin/lld" "$TOOLCHAIN_DIR/lld-link"
+          fi
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
