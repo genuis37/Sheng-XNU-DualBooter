@@ -197,35 +197,26 @@ jobs:
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           # macos-26-intel has no Homebrew bottle for llvm/lld and building LLVM from
-          # source does not fit the job budget. Use the official LLVM 19.1.7 macOS
-          # x86_64 binary release, exposed at Homebrew's expected prefixes.
-          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz"
-          LLVM_SHA256="49405e75fbe7ad6f8139a33f59ec8c5112b75b3027405c7b92d19f4c6f02c78a"
-          LLVM_TAR="$RUNNER_TEMP/LLVM-19.1.7-macOS-X64.tar.xz"
-          LLVM_UNPACK="$RUNNER_TEMP/llvm19-unpack"
-          curl -fL --retry 5 --retry-delay 2 -o "$LLVM_TAR" "$LLVM_URL"
-          echo "$LLVM_SHA256  $LLVM_TAR" | shasum -a 256 -c -
-          rm -rf "$LLVM_UNPACK"
-          mkdir -p "$LLVM_UNPACK"
-          tar -xJf "$LLVM_TAR" -C "$LLVM_UNPACK"
-          echo "LLVM archive extracted"
-          LLVM_DIR="$LLVM_UNPACK/LLVM-19.1.7-macOS-X64"
-          ls -l "$LLVM_DIR/bin/clang" "$LLVM_DIR/bin/lld-link" 2>&1 || true
-          test -x "$LLVM_DIR/bin/clang"
-          for name in ld.lld ld64.lld lld-link; do
-            if [ ! -e "$LLVM_DIR/bin/$name" ] && [ -x "$LLVM_DIR/bin/lld" ]; then
-              ln -s lld "$LLVM_DIR/bin/$name"
-            fi
+          # source does not fit the job budget. Use conda-forge's prebuilt LLVM 23.1.7
+          # osx-64 packages (the version the upstream workflow expects) via micromamba.
+          MAMBA_DIR="$RUNNER_TEMP/micromamba"
+          LLVM_DIR="$RUNNER_TEMP/llvm23"
+          mkdir -p "$MAMBA_DIR"
+          curl -Ls https://micro.mamba.pm/api/micromamba/osx-64/latest | tar -xj -C "$MAMBA_DIR"
+          MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root" "$MAMBA_DIR/bin/micromamba" create -y -p "$LLVM_DIR" -c conda-forge "llvm-tools=23.1.7" "clang=23.1.7" "lld=23.1.7"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump; do
+            test -x "$LLVM_DIR/bin/$name" || { echo "LLVM 23 environment is missing $name"; ls -la "$LLVM_DIR/bin" | head -n 80; exit 1; }
           done
-          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump lld-link; do
-            test -x "$LLVM_DIR/bin/$name" || { echo "prebuilt LLVM is missing $name"; ls -la "$LLVM_DIR/bin" | head -n 60; exit 1; }
-          done
-          rm -f "$LLVM_TAR"
+          if [ ! -e "$LLVM_DIR/bin/lld-link" ] && [ -x "$LLVM_DIR/bin/lld" ]; then
+            ln -s lld "$LLVM_DIR/bin/lld-link"
+          fi
+          test -x "$LLVM_DIR/bin/lld-link"
           sudo mkdir -p "$(dirname "$LLVM_PREFIX")"
           sudo rm -rf "$LLVM_PREFIX" "$LLD_PREFIX"
           sudo ln -s "$LLVM_DIR" "$LLVM_PREFIX"
           sudo ln -s "$LLVM_DIR" "$LLD_PREFIX"
           "$LLVM_DIR/bin/clang" --version
+          "$LLVM_DIR/bin/llvm-objcopy" --version
           "$LLVM_DIR/bin/lld-link" --version || true
           BISON_PREFIX=$(brew --prefix bison)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
