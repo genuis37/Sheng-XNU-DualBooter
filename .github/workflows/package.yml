@@ -279,6 +279,32 @@ jobs:
           done
           [ "$ok" = 1 ]
 
+      - name: free disk space for IPSW seed build
+        run: |
+          echo "Disk before cleanup:"
+          df -h /
+          SELECTED_APP="$(cd "$DEVELOPER_DIR/../.." && pwd -P)"
+          echo "Keeping selected Xcode: $SELECTED_APP"
+          for app in /Applications/Xcode*.app; do
+            [ -e "$app" ] || continue
+            resolved="$(cd "$app" 2>/dev/null && pwd -P)"
+            if [ "$resolved" = "$SELECTED_APP" ]; then
+              continue
+            fi
+            echo "Removing unused $app"
+            sudo rm -rf "$app"
+          done
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Caches/* || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Images/* || true
+          rm -rf "$HOME/Library/Developer/CoreSimulator" || true
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData" || true
+          rm -rf "$HOME/Library/Caches/Homebrew" || true
+          rm -rf "$HOME/Library/Android" || true
+          sudo rm -rf /usr/local/share/android-sdk /usr/local/share/android-ndk 2>/dev/null || true
+          echo "Disk after cleanup:"
+          df -h /
+
       - name: platform seed
         id: seed-key
         env:
